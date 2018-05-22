@@ -1,6 +1,5 @@
 extern crate byteorder;
 extern crate smithay_client_toolkit as sctk;
-extern crate tempfile;
 
 use std::cmp::min;
 use std::io::{BufWriter, Seek, SeekFrom, Write};
@@ -118,7 +117,7 @@ fn main() {
     });
 
     if !env.shell.needs_configure() {
-        // initial draw to bottstrap on wl_shell
+        // initial draw to bootstrap on wl_shell
         redraw(pools.pool(), &mut buffer, window.surface(), dimensions);
         pools.swap();
         window.refresh();
