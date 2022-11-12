@@ -329,6 +329,7 @@ impl PointerHandler for SimpleWindow {
             if Some(&event.surface) != self.window.as_ref().map(Window::wl_surface) {
                 continue;
             }
+
             match event.kind {
                 Enter { .. } => {
                     println!("Pointer entered @{:?}", event.position);
