@@ -48,6 +48,7 @@ impl RawPool {
         len: usize,
         shm: &impl ProvidesBoundGlobal<wl_shm::WlShm, 1>,
     ) -> Result<RawPool, CreatePoolError> {
+        let pool_size = pool_size(len)?;
         let shm = shm.bound_global()?;
         let shm_fd = RawPool::create_shm_fd()?;
         let mem_file = File::from(shm_fd);
@@ -55,11 +56,11 @@ impl RawPool {
 
         let pool = shm
             .send_constructor(
-                wl_shm::Request::CreatePool { fd: mem_file.as_fd(), size: len as i32 },
+                wl_shm::Request::CreatePool { fd: mem_file.as_fd(), size: pool_size },
                 Arc::new(ShmPoolData),
             )
             .unwrap_or_else(|_| Proxy::inert(shm.backend().clone()));
-        let mmap = unsafe { MmapMut::map_mut(&mem_file)? };
+        let mmap = map_pool(&mem_file)?;
 
         Ok(RawPool { pool, len, mem_file, mmap })
     }
@@ -68,12 +69,17 @@ impl RawPool {
     ///
     /// The wl_shm protocol only allows the pool to be made bigger. If the new size is smaller than the
     /// current size of the pool, this function will do nothing.
+    ///
+    /// A size that `wl_shm` cannot take (zero, or more than `i32::MAX` bytes) is an error. If the file
+    /// cannot be grown or mapped, the pool is left as it was.
     pub fn resize(&mut self, size: usize) -> io::Result<()> {
         if size > self.len {
-            self.len = size;
+            let pool_size = pool_size(size)?;
             self.mem_file.set_len(size as u64)?;
-            self.pool.resize(size as i32);
-            self.mmap = unsafe { MmapMut::map_mut(&self.mem_file) }?;
+            let mmap = map_pool(&self.mem_file)?;
+            self.pool.resize(pool_size);
+            self.len = size;
+            self.mmap = mmap;
         }
 
         Ok(())
@@ -185,11 +191,7 @@ impl RawPool {
             };
         }
 
-        let time = SystemTime::now();
-        let mut mem_file_handle = format!(
-            "/sysdeck-client-toolkit-{}",
-            time.duration_since(UNIX_EPOCH).unwrap().subsec_nanos()
-        );
+        let mut mem_file_handle = shm_name();
 
         loop {
             let flags = ShmOFlags::CREATE | ShmOFlags::EXCL | ShmOFlags::RDWR;
@@ -207,12 +209,7 @@ impl RawPool {
 
                 Err(Errno::EXIST) => {
                     // Change the handle if we happen to be duplicate.
-                    let time = SystemTime::now();
-
-                    mem_file_handle = format!(
-                        "/sysdeck-client-toolkit-{}",
-                        time.duration_since(UNIX_EPOCH).unwrap().subsec_nanos()
-                    );
+                    mem_file_handle = shm_name();
 
                     continue;
                 }
@@ -226,12 +223,10 @@ impl RawPool {
 
     #[cfg(target_os = "linux")]
     fn create_memfd() -> rustix::io::Result<OwnedFd> {
-        use std::ffi::CStr;
-
         use rustix::fs::{MemfdFlags, SealFlags};
 
         loop {
-            let name = CStr::from_bytes_with_nul(b"sysdeck-client-toolkit\0").unwrap();
+            let name = c"sysdeck-client-toolkit";
             let flags = MemfdFlags::ALLOW_SEALING | MemfdFlags::CLOEXEC;
 
             match rustix::fs::memfd_create(name, flags) {
@@ -246,6 +241,95 @@ impl RawPool {
                 Err(err) => return Err(err),
             }
         }
+    }
+}
+
+/// The size of a pool as `wl_shm` takes it, an `i32` that must be positive.
+///
+/// Anything else is an error here: sent as it is, a size that does not fit (`as i32` would make it
+/// negative) or is zero is a protocol error, and the compositor closes the connection.
+fn pool_size(len: usize) -> io::Result<i32> {
+    match i32::try_from(len) {
+        Ok(size) if size > 0 => Ok(size),
+        _ => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "the size of a shm pool must be between 1 and i32::MAX bytes",
+        )),
+    }
+}
+
+/// A name for `shm_open` that is likely to be free. A clock before 1970 only makes it less unique.
+fn shm_name() -> String {
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.subsec_nanos());
+    format!("/sysdeck-client-toolkit-{nanos}")
+}
+
+/// Maps the whole of `file`, the memory of a pool.
+fn map_pool(file: &File) -> io::Result<MmapMut> {
+    // SAFETY, in three parts. The first two hold; the third does not, and it is a limit of `wl_shm`
+    // that is listed under "Known work" in AGENTS.md.
+    // - Validity: `file` is open for reading and writing, and the mapping is as long as the file is
+    //   when it is made.
+    // - Lifetime: the mapping outlives a close of `file`, and `RawPool` keeps `file` anyway. On Linux
+    //   the file is sealed against shrinking (when the seals could be added), so the compositor
+    //   cannot truncate it behind the mapping and cause a SIGBUS. The `shm_open` fallback has no seal.
+    // - Aliasing: the compositor maps the same memory and may write to it at any time, which
+    //   `MmapMut`, and the `&mut [u8]` that `RawPool::mmap` hands out, cannot express.
+    unsafe { MmapMut::map_mut(file) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pool_size_that_fits_wl_shm_is_kept() {
+        assert_eq!(pool_size(1).unwrap(), 1);
+        assert_eq!(pool_size(4096).unwrap(), 4096);
+        assert_eq!(pool_size(i32::MAX as usize).unwrap(), i32::MAX);
+    }
+
+    #[test]
+    fn an_empty_pool_is_refused() {
+        assert_eq!(pool_size(0).unwrap_err().kind(), io::ErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn a_pool_bigger_than_an_i32_is_refused_instead_of_going_negative() {
+        let too_big = i32::MAX as usize + 1;
+
+        assert_eq!(pool_size(too_big).unwrap_err().kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(pool_size(usize::MAX).unwrap_err().kind(), io::ErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn a_shm_name_is_a_path_under_the_root_of_shm() {
+        let name = shm_name();
+
+        assert!(name.starts_with("/sysdeck-client-toolkit-"));
+        assert!(!name[1..].contains('/'));
+    }
+
+    #[test]
+    fn a_pool_file_is_mapped_in_its_whole_length() {
+        let fd = RawPool::create_shm_fd().unwrap();
+        let file = File::from(fd);
+        file.set_len(8192).unwrap();
+
+        let mmap = map_pool(&file).unwrap();
+
+        assert_eq!(mmap.len(), 8192);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_pool_file_of_linux_cannot_shrink() {
+        let fd = RawPool::create_shm_fd().unwrap();
+        let file = File::from(fd);
+        file.set_len(8192).unwrap();
+
+        assert!(file.set_len(4096).is_err());
+        assert!(file.set_len(16384).is_ok());
     }
 }
 

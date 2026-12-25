@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
 use std::{
     fs, io,
     os::unix::io::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, OwnedFd, RawFd},
@@ -17,7 +21,11 @@ pub struct ReadPipe {
 #[cfg(feature = "calloop")]
 impl io::Read for ReadPipe {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        unsafe { self.file.get_mut().read(buf) }
+        // SAFETY: `get_mut` asks its caller not to replace or close the file descriptor, because
+        // the source is registered in a poll with it. `read` does neither, and the reference does
+        // not outlive this call.
+        let file = unsafe { self.file.get_mut() };
+        file.read(buf)
     }
 }
 
@@ -33,6 +41,8 @@ impl FromRawFd for ReadPipe {
     unsafe fn from_raw_fd(fd: RawFd) -> ReadPipe {
         ReadPipe {
             file: calloop::generic::Generic::new(
+                // SAFETY: the caller of this `unsafe fn` upholds the contract of `FromRawFd`: `fd`
+                // is open and nothing else owns it. Prefer `From<OwnedFd>`, which needs no `unsafe`.
                 unsafe { FromRawFd::from_raw_fd(fd) },
                 calloop::Interest::READ,
                 calloop::Mode::Level,
@@ -57,6 +67,8 @@ impl From<OwnedFd> for ReadPipe {
 #[cfg(not(feature = "calloop"))]
 impl FromRawFd for ReadPipe {
     unsafe fn from_raw_fd(fd: RawFd) -> ReadPipe {
+        // SAFETY: the caller of this `unsafe fn` upholds the contract of `FromRawFd`: `fd` is open
+        // and nothing else owns it. Prefer `From<OwnedFd>`, which needs no `unsafe`.
         ReadPipe { file: unsafe { FromRawFd::from_raw_fd(fd) } }
     }
 }
