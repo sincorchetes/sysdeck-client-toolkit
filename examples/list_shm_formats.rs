@@ -1,5 +1,9 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
 /// Example app showing how to use delegate types from Smithay's client toolkit and initializing state.
-use smithay_client_toolkit::{
+use sysdeck_client_toolkit::{
     delegate_shm,
     shm::{Shm, ShmHandler},
 };

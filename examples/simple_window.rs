@@ -1,9 +1,13 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
 use std::{convert::TryInto, time::Duration};
 
-use smithay_client_toolkit::activation::RequestData;
-use smithay_client_toolkit::reexports::calloop::{EventLoop, LoopHandle};
-use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
-use smithay_client_toolkit::{
+use sysdeck_client_toolkit::activation::RequestData;
+use sysdeck_client_toolkit::reexports::calloop::{EventLoop, LoopHandle};
+use sysdeck_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
+use sysdeck_client_toolkit::{
     activation::{ActivationHandler, ActivationState},
     compositor::{CompositorHandler, CompositorState},
     delegate_activation, delegate_compositor, delegate_keyboard, delegate_output, delegate_pointer,

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
 pub mod multi;
 pub mod raw;
 pub mod slot;
@@ -75,8 +79,8 @@ pub enum CreatePoolError {
 /// to obtain the state object.
 ///
 /// ```
-/// use smithay_client_toolkit::shm::{ShmHandler, Shm};
-/// use smithay_client_toolkit::delegate_shm;
+/// use sysdeck_client_toolkit::shm::{ShmHandler, Shm};
+/// use sysdeck_client_toolkit::delegate_shm;
 ///
 /// struct ExampleApp {
 ///     /// The state object that will be our delegate.

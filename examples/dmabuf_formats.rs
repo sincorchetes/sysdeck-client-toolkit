@@ -1,5 +1,9 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
 use drm_fourcc::{DrmFourcc, DrmModifier};
-use smithay_client_toolkit::{
+use sysdeck_client_toolkit::{
     dmabuf::{DmabufFeedback, DmabufFormat, DmabufHandler, DmabufState},
     registry::{ProvidesRegistryState, RegistryState},
     registry_handlers,
@@ -129,5 +133,5 @@ fn print_format(format: &DmabufFormat) {
     println!(", Modifier: {:?}", DrmModifier::from(format.modifier));
 }
 
-smithay_client_toolkit::delegate_dmabuf!(AppData);
-smithay_client_toolkit::delegate_registry!(AppData);
+sysdeck_client_toolkit::delegate_dmabuf!(AppData);
+sysdeck_client_toolkit::delegate_registry!(AppData);

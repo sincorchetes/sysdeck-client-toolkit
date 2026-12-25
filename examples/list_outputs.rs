@@ -1,8 +1,12 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
 //! Test application to list all available outputs.
 
 use std::error::Error;
 
-use smithay_client_toolkit::{
+use sysdeck_client_toolkit::{
     delegate_output, delegate_registry,
     output::{OutputHandler, OutputInfo, OutputState},
     registry::{ProvidesRegistryState, RegistryState},

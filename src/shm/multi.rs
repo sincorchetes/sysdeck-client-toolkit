@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
 //! A pool implementation which automatically manage buffers.
 //!
 //! This pool is built on the [`RawPool`].
@@ -8,12 +12,12 @@
 //! # Example
 //!
 //! ```rust
-//! use smithay_client_toolkit::reexports::client::{
+//! use sysdeck_client_toolkit::reexports::client::{
 //!     QueueHandle,
 //!     protocol::wl_surface::WlSurface,
 //!     protocol::wl_shm::Format,
 //! };
-//! use smithay_client_toolkit::shm::multi::MultiPool;
+//! use sysdeck_client_toolkit::shm::multi::MultiPool;
 //!
 //! struct WlFoo {
 //!     // The surface we'll draw on and the index of buffer associated to it

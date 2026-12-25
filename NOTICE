@@ -1,0 +1,44 @@
+sysdeck-client-toolkit
+Copyright (C) 2026 Álvaro Castillo and sysdeck-client-toolkit contributors
+
+Origin
+------
+sysdeck-client-toolkit is based on the client-toolkit of Smithay
+(https://github.com/Smithay/client-toolkit), a toolkit for making Wayland
+client applications in Rust. It started as a copy of the history of that
+repository up to its release v0.19.2 (2024-07-15, commit c583de8d) and keeps
+that history, with one difference: the `.github` folder (the CI of Smithay) was
+taken out of every commit, so the hashes of the commits are not the ones of
+Smithay. Authors and dates are as they were.
+
+Smithay is not affiliated with, and does not endorse, this project.
+
+Licensing
+---------
+* Code that comes from Smithay stays under the MIT license. Its text and the
+  original copyright notice are in LICENSE-MIT:
+
+      Copyright (c) 2018 Victor Berger
+
+* Every change made in this repository from the commit that introduces this
+  NOTICE onward is licensed under the GNU General Public License, version 3
+  or (at your option) any later version. The text is in LICENSE.
+
+* Commits before that point were made under the MIT license, and remain
+  available under it.
+
+* The combined work is distributed under the terms of the
+  GPL-3.0-or-later. Files taken from Smithay and not modified here are still
+  available under MIT from the original project. A file that is not in
+  Smithay's history, or the part of a Smithay file changed after that commit,
+  is GPL-3.0-or-later; `git log` tells which is which.
+
+* File headers: a new file starts with
+  `SPDX-License-Identifier: GPL-3.0-or-later` and the copyright line of its
+  author. A file from Smithay that is changed in any way (the rename of the
+  crate included) starts with `SPDX-License-Identifier: MIT AND
+  GPL-3.0-or-later` and both copyright lines. Smithay files that are not
+  changed keep no header.
+
+Third-party dependencies keep their own licenses, which must be compatible
+with the GPL-3.0-or-later.

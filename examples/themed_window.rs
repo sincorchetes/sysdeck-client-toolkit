@@ -1,17 +1,21 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
 use std::sync::Arc;
 use std::time::Duration;
 use std::{convert::TryInto, num::NonZeroU32};
 
-use smithay_client_toolkit::reexports::client::{
+use sysdeck_client_toolkit::reexports::client::{
     globals::registry_queue_init,
     protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
     Connection, Proxy, QueueHandle,
 };
-use smithay_client_toolkit::reexports::csd_frame::{
+use sysdeck_client_toolkit::reexports::csd_frame::{
     DecorationsFrame, FrameAction, FrameClick, ResizeEdge,
 };
-use smithay_client_toolkit::reexports::protocols::xdg::shell::client::xdg_toplevel::ResizeEdge as XdgResizeEdge;
-use smithay_client_toolkit::{
+use sysdeck_client_toolkit::reexports::protocols::xdg::shell::client::xdg_toplevel::ResizeEdge as XdgResizeEdge;
+use sysdeck_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
     delegate_compositor, delegate_keyboard, delegate_output, delegate_pointer, delegate_registry,
     delegate_seat, delegate_shm, delegate_subcompositor, delegate_xdg_shell, delegate_xdg_window,

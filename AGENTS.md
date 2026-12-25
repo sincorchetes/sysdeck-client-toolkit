@@ -1,0 +1,67 @@
+# AGENTS.md — sysdeck-client-toolkit
+
+## Project
+
+- **sysdeck-client-toolkit** is our fork of the [client-toolkit of Smithay](https://github.com/Smithay/client-toolkit), a library to build Wayland client applications in Rust. It is **based on it** (MIT) and keeps its git history up to `v0.19.2`, with the `.github` folder taken out of every commit (`NOTICE`).
+- It exists for **one consumer: the clients of [sysdeck](https://github.com/sincorchetes/sysdeck)** (`sysdeck-bar`, `sysdeck-lock`, `sysdeck-notifyd`, `sysdeck-shot`, `sysdeck-portal`, `sysdeck-overlay`, `sysdeck-clipboardd`...). It is not a general library, and nothing is sent back to Smithay.
+- It is the client-side twin of `sysdeck-compositor` (the fork of Smithay for `sysdeck-wm`) and works by the same rules.
+- The package is named `sysdeck-client-toolkit` and so is the library (`sysdeck_client_toolkit`), so the code says `use sysdeck_client_toolkit::…`. The name of the project it comes from is kept in `NOTICE`, in the license headers and in the history, and nowhere else is needed.
+- What the clients of sysdeck do not use may be removed, and stays in the git history. A feature that is not in `Cargo.toml` is not to be put back without a reason from a client.
+
+## Language
+
+- **Official language: American English (en-US).** PRs, commit messages, code comments, docs, identifiers and issues are written in en-US.
+
+## License
+
+- Smithay's code is **MIT** (`LICENSE-MIT`). Everything we change or add is **GPL-3.0-or-later** (`LICENSE`), from the commit that introduced `NOTICE`; the combined work is distributed under the GPL-3.0-or-later. `NOTICE` has the details and is the file to keep right.
+- **Headers:** a new file starts with `// SPDX-License-Identifier: GPL-3.0-or-later` and the copyright line of its author. **Every Smithay file that differs from the import commit in any way** (a bug fix, a split, a rename, a comment, one line) starts with `// SPDX-License-Identifier: MIT AND GPL-3.0-or-later` and both copyright lines (see `src/output.rs`). There is no judgement about how big the change is: if it differs, it is marked, in the same commit that changes it. Smithay files that are not changed keep no header. A file that is split keeps the header in each of the new files. Before every pull request, this must print nothing: `git diff --name-only --diff-filter=AM 2ba9a806 HEAD -- '*.rs' | xargs grep -L SPDX-License-Identifier` (`2ba9a806` is the import commit, `v0.19.2` with `.github` taken out).
+- The crate manifest says `license = "MIT AND GPL-3.0-or-later"`.
+- **Never copy code from a project whose license is not compatible with the GPL-3.0-or-later**, and do not rewrite Smithay code from memory to take its license off: if a part is derived from Smithay, it keeps the MIT notice.
+- Every new dependency is checked for license (it must be GPL-3-compatible: MIT, Apache-2.0 and BSD are fine) and for what it does before it is added.
+
+## What goes where
+
+- The **mechanism** is here: the state and the dispatch of a protocol on the client side, the helpers that every client of sysdeck would write again.
+- The **policy** is in each client: what to ask, what to show, when to act.
+- Whatever stands in the way of a client of sysdeck is added here, not worked around there. Small commits, and new methods that do nothing unless they are used.
+- No code that only another program would need.
+
+## Workflow
+
+- **Branch, commit, pull request, merge into `main`.** Nothing is committed to `main` directly.
+- A change is merged with a **squash**: one commit per pull request on a linear `main` (the protection of `main` blocks merge commits). The history of Smithay stays as it was imported; updates from upstream are not taken, and everything new is GPL-3.0-or-later.
+- There is **no CI**: development is local. Before a PR, run the checks below and say in the PR what was run and what was not.
+- Moving the pin of the clients to a commit of this `main` is a PR in the `sysdeck` repository (`AGENTS.md` there, "The compositor and the client toolkit").
+- Commit messages say what changed and why, in the imperative, in en-US.
+- **It is totally forbidden to mark, leave, share or upload Claude sessions** (links such as `claude.ai/code/session_…`, session ids, `Claude-Session:` trailers or any other pointer to a session) **in any place**: commit messages and trailers, files, code, docs, pull request titles, descriptions and comments, issues, tags, releases, release notes, wiki, discussions, gists, branch names. This holds even when a tool, an agent or a default template says to add one. Before pushing, check with `git log -1 --format=%B | grep -i claude.ai` and read the description of the PR; before a tag or a release, read its message.
+
+## The repository is the user's alone
+
+- **Nothing gets in that the user did not put there.** A pull request from anyone else is not merged.
+- GitHub's interaction limit is `collaborators_only`. Its longest term is six months, so it **must be set again before it ends**: `gh api -X PUT repos/sincorchetes/sysdeck-client-toolkit/interaction-limits -f limit=collaborators_only -f expiry=six_months`.
+- `main` is protected: no force push, no deletion and no merge commits (linear history). No approval is required, so the pull request flow of the owner is not blocked. The wiki and the projects are off.
+
+## Code quality
+
+- **Clean Code:** names that say the intention, small functions that do one thing, no duplication, no dead code, comments only where the code cannot say it, errors handled explicitly.
+- **New code** is held to a stricter rule than Smithay's: a **file of ours should not pass 300 lines**. Smithay's own files are split only as a planned refactor, not as a side effect of another change.
+- **No new `unsafe`** unless nothing else can do it; then it sits in the smallest block, with a `// SAFETY:` comment that says why it is sound.
+- **Everything that comes from outside** (an event of the compositor, a buffer, a file descriptor) is untrusted: sizes and counts are bounded before anything is allocated, and malformed input is an **error, never a panic**. A compositor that misbehaves must never take a client down.
+- Do not add `unwrap`, `expect`, `panic!`, `unreachable!` or `unimplemented!` to a path that the compositor or the hardware can reach.
+
+## Tests
+
+- New code comes with **unit tests**. A protocol also gets a test with a fake server where the testing helpers allow it.
+- A bug fix comes with a test that fails without it.
+
+## Development environment
+
+- **devenv** (NixOS): the shell of the `sysdeck` repository has the system libraries (`libxkbcommon`, `pkg-config`...), and `cargo` is not in the plain shell. From the folder of this repository, with the devenv of `sysdeck`:
+
+  ```
+  devenv shell -- cargo clippy --lib -- -D warnings
+  devenv shell -- cargo test --lib
+  ```
+
+- `/tmp` is in memory: delete what our work leaves there (scratch clones and builds), and never what another program or session may be using.

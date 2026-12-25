@@ -1,4 +1,8 @@
-use smithay_client_toolkit::{
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
+use sysdeck_client_toolkit::{
     delegate_registry, delegate_seat,
     registry::{ProvidesRegistryState, RegistryState},
     registry_handlers,
