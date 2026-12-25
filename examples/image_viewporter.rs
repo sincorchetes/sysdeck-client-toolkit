@@ -80,7 +80,7 @@ fn main() {
         // Configure the window, this may include hints to the compositor about the desired minimum size of the
         // window, app id for WM identification, the window title, etc.
         // GitHub does not let projects use the `org.github` domain but the `io.github` domain is fine.
-        window.set_app_id("io.github.smithay.client-toolkit.ImageViewer");
+        window.set_app_id("io.github.sincorchetes.sysdeck-client-toolkit.ImageViewer");
         window.set_min_size(Some((256, 256)));
         let path: &Path = path.as_os_str().as_ref();
         window.set_title(path.components().last().unwrap().as_os_str().to_string_lossy());

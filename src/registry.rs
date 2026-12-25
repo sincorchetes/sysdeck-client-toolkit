@@ -80,7 +80,7 @@ use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle,
 };
 
-/// A trait implemented by modular parts of a smithay's client toolkit and protocol delegates that may be used
+/// A trait implemented by modular parts of the sysdeck client toolkit and protocol delegates that may be used
 /// to receive notification of a global being created or destroyed.
 ///
 /// Delegates that choose to implement this trait may be used in [`registry_handlers`] which
@@ -129,7 +129,7 @@ where
 /// Trait which asserts a data type may provide a mutable reference to the registry state.
 ///
 /// Typically this trait will be required by delegates or [`RegistryHandler`] implementations which need
-/// to access the registry utilities provided by Smithay's client toolkit.
+/// to access the registry utilities provided by the sysdeck client toolkit.
 pub trait ProvidesRegistryState: Sized {
     /// Returns a mutable reference to the registry state.
     fn registry(&mut self) -> &mut RegistryState;
@@ -156,7 +156,7 @@ pub trait ProvidesRegistryState: Sized {
     );
 }
 
-/// State object associated with the registry handling for smithay's client toolkit.
+/// State object associated with the registry handling for the sysdeck client toolkit.
 ///
 /// This object provides utilities to cache bound globals that are needed by multiple modules.
 #[derive(Debug)]
