@@ -23,7 +23,7 @@ mod feedback_args;
 mod modifiers;
 
 use modifiers::keep_modifier;
-pub use modifiers::MOST_MODIFIERS;
+pub use modifiers::MOST_V3_PAIRS;
 
 /// Locks `mutex`, taking its value back if a panic left it poisoned.
 ///
@@ -324,7 +324,12 @@ where
             zwp_linux_dmabuf_v1::Event::Modifier { format, modifier_hi, modifier_lo } => {
                 if proxy.version() < 4 {
                     let modifier = (u64::from(modifier_hi) << 32) | u64::from(modifier_lo);
-                    keep_modifier(&mut state.dmabuf_state().modifiers, format, modifier);
+                    if keep_modifier(&mut state.dmabuf_state().modifiers, format, modifier) {
+                        log::warn!(
+                            "zwp_linux_dmabuf_v1 listed {MOST_V3_PAIRS} format and modifier pairs: \
+                             the ones that follow are dropped"
+                        );
+                    }
                 }
             }
             _ => log::debug!("ignoring an unknown event of zwp_linux_dmabuf_v1"),

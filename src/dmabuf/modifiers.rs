@@ -8,13 +8,18 @@ use super::DmabufFormat;
 
 /// The most format and modifier pairs kept from the events of version 3. A driver lists a few
 /// hundred at most.
-pub const MOST_MODIFIERS: usize = 4096;
+pub const MOST_V3_PAIRS: usize = 4096;
 
 /// Adds a pair to the list, as long as there is room.
-pub(super) fn keep_modifier(list: &mut Vec<DmabufFormat>, format: u32, modifier: u64) {
-    if list.len() < MOST_MODIFIERS {
-        list.push(DmabufFormat { format, _padding: 0, modifier });
+///
+/// Returns `true` for the pair that fills the list, so that the caller can say, once, that the
+/// ones that come after it are dropped.
+pub(super) fn keep_modifier(list: &mut Vec<DmabufFormat>, format: u32, modifier: u64) -> bool {
+    if list.len() >= MOST_V3_PAIRS {
+        return false;
     }
+    list.push(DmabufFormat { format, _padding: 0, modifier });
+    list.len() == MOST_V3_PAIRS
 }
 
 #[cfg(test)]
@@ -40,10 +45,29 @@ mod tests {
     #[test]
     fn the_list_stops_at_the_most_and_keeps_the_ones_it_has() {
         let mut list = Vec::new();
-        for number in 0..MOST_MODIFIERS as u64 + 10 {
+        for number in 0..MOST_V3_PAIRS as u64 + 10 {
             keep_modifier(&mut list, 7, number);
         }
-        assert_eq!(list.len(), MOST_MODIFIERS);
-        assert_eq!(list[MOST_MODIFIERS - 1].modifier, MOST_MODIFIERS as u64 - 1);
+        assert_eq!(list.len(), MOST_V3_PAIRS);
+        assert_eq!(list[MOST_V3_PAIRS - 1].modifier, MOST_V3_PAIRS as u64 - 1);
+    }
+
+    #[test]
+    fn only_the_pair_that_fills_the_list_says_so() {
+        let mut list = Vec::new();
+        let mut filled = Vec::new();
+        for number in 0..MOST_V3_PAIRS as u64 + 10 {
+            if keep_modifier(&mut list, 7, number) {
+                filled.push(number);
+            }
+        }
+        assert_eq!(filled, [MOST_V3_PAIRS as u64 - 1]);
+    }
+
+    #[test]
+    fn a_list_that_is_not_full_does_not_say_so() {
+        let mut list = Vec::new();
+        assert!(!keep_modifier(&mut list, 1, 10));
+        assert!(!keep_modifier(&mut list, 2, 20));
     }
 }
