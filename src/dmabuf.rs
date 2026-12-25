@@ -1,6 +1,13 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
 use crate::{error::GlobalError, globals::GlobalData, registry::GlobalProxy};
-use memmap2::{Mmap, MmapOptions};
-use std::{fmt, mem, os::unix::io::BorrowedFd, slice, sync::Mutex};
+use std::{
+    fmt, mem,
+    os::unix::io::BorrowedFd,
+    sync::{Mutex, MutexGuard, PoisonError},
+};
 use wayland_client::{
     globals::GlobalList,
     protocol::{wl_buffer, wl_surface},
@@ -11,6 +18,16 @@ use wayland_protocols::wp::linux_dmabuf::zv1::client::{
     zwp_linux_dmabuf_feedback_v1::{self, TrancheFlags},
     zwp_linux_dmabuf_v1,
 };
+
+mod feedback_args;
+
+/// Locks `mutex`, taking its value back if a panic left it poisoned.
+///
+/// Every guard in this file is held for one assignment or one `mem::take`, so a panic cannot
+/// leave a value half written.
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 // Workaround until `libc` updates to FreeBSD 12 ABI
 #[cfg(target_os = "freebsd")]
@@ -41,7 +58,7 @@ impl Default for DmabufFeedbackTranche {
 }
 
 /// A single dmabuf format/modifier pair
-// Must have correct representation to be able to mmap format table
+// The layout is the one of an entry of the format table of the protocol
 #[repr(C)]
 pub struct DmabufFormat {
     /// Fourcc format
@@ -63,7 +80,7 @@ impl fmt::Debug for DmabufFormat {
 /// Description of supported and preferred dmabuf formats
 #[derive(Default)]
 pub struct DmabufFeedback {
-    format_table: Option<(Mmap, usize)>,
+    format_table: Vec<DmabufFormat>,
     main_device: dev_t,
     tranches: Vec<DmabufFeedbackTranche>,
 }
@@ -81,9 +98,7 @@ impl fmt::Debug for DmabufFeedback {
 impl DmabufFeedback {
     /// Format/modifier pairs
     pub fn format_table(&self) -> &[DmabufFormat] {
-        self.format_table.as_ref().map_or(&[], |(mmap, len)| unsafe {
-            slice::from_raw_parts(mmap.as_ptr() as *const DmabufFormat, *len)
-        })
+        &self.format_table
     }
 
     /// `dev_t` value for main device. Buffers must be importable from main device.
@@ -301,7 +316,7 @@ where
                     });
                 }
             }
-            _ => unreachable!(),
+            _ => log::debug!("ignoring an unknown event of zwp_linux_dmabuf_v1"),
         }
     }
 }
@@ -322,42 +337,41 @@ where
     ) {
         match event {
             zwp_linux_dmabuf_feedback_v1::Event::Done => {
-                let feedback = mem::take(&mut *data.pending.lock().unwrap());
+                let feedback = mem::take(&mut *lock(&data.pending));
                 state.dmabuf_feedback(conn, qh, proxy, feedback);
             }
             zwp_linux_dmabuf_feedback_v1::Event::FormatTable { fd, size } => {
-                let size = size as usize;
-                let mmap = unsafe {
-                    MmapOptions::new().map_copy_read_only(&fd).expect("Failed to map format table")
-                };
-                assert!(mmap.len() >= size);
-                let entry_size = mem::size_of::<DmabufFormat>();
-                assert!((size % entry_size) == 0);
-                let len = size / entry_size;
-                data.pending.lock().unwrap().format_table = Some((mmap, len));
+                match feedback_args::read_format_table(fd, size) {
+                    Ok(table) => lock(&data.pending).format_table = table,
+                    Err(err) => log::warn!("ignoring a malformed dmabuf format table: {err}"),
+                }
             }
             zwp_linux_dmabuf_feedback_v1::Event::MainDevice { device } => {
-                let device = dev_t::from_ne_bytes(device.try_into().unwrap());
-                data.pending.lock().unwrap().main_device = device;
+                match feedback_args::parse_device(&device) {
+                    Some(device) => lock(&data.pending).main_device = device,
+                    None => log::warn!("ignoring a dmabuf main device of the wrong size"),
+                }
             }
             zwp_linux_dmabuf_feedback_v1::Event::TrancheDone => {
-                let tranche = mem::take(&mut *data.pending_tranche.lock().unwrap());
-                data.pending.lock().unwrap().tranches.push(tranche);
+                let tranche = mem::take(&mut *lock(&data.pending_tranche));
+                lock(&data.pending).tranches.push(tranche);
             }
             zwp_linux_dmabuf_feedback_v1::Event::TrancheTargetDevice { device } => {
-                let device = dev_t::from_ne_bytes(device.try_into().unwrap());
-                data.pending_tranche.lock().unwrap().device = device;
+                match feedback_args::parse_device(&device) {
+                    Some(device) => lock(&data.pending_tranche).device = device,
+                    None => log::warn!("ignoring a dmabuf tranche device of the wrong size"),
+                }
             }
             zwp_linux_dmabuf_feedback_v1::Event::TrancheFormats { indices } => {
-                assert!((indices.len() % 2) == 0);
-                let indices =
-                    indices.chunks(2).map(|i| u16::from_ne_bytes([i[0], i[1]])).collect::<Vec<_>>();
-                data.pending_tranche.lock().unwrap().formats = indices;
+                match feedback_args::parse_tranche_formats(&indices) {
+                    Some(indices) => lock(&data.pending_tranche).formats = indices,
+                    None => log::warn!("ignoring dmabuf tranche formats of an odd length"),
+                }
             }
             zwp_linux_dmabuf_feedback_v1::Event::TrancheFlags { flags } => {
-                data.pending_tranche.lock().unwrap().flags = flags;
+                lock(&data.pending_tranche).flags = flags;
             }
-            _ => unreachable!(),
+            _ => log::debug!("ignoring an unknown event of zwp_linux_dmabuf_feedback_v1"),
         }
     }
 }
@@ -384,7 +398,7 @@ where
             zwp_linux_buffer_params_v1::Event::Failed => {
                 state.failed(conn, qh, proxy);
             }
-            _ => unreachable!(),
+            _ => log::debug!("ignoring an unknown event of zwp_linux_buffer_params_v1"),
         }
     }
 
@@ -407,7 +421,7 @@ where
     ) {
         match event {
             wl_buffer::Event::Release => state.released(conn, qh, proxy),
-            _ => unreachable!(),
+            _ => log::debug!("ignoring an unknown event of a dmabuf wl_buffer"),
         }
     }
 }
