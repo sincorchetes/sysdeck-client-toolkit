@@ -5,6 +5,7 @@ authors = ["Elinor Berger <elinor@safaradeg.net>", "i509VCB <mail@i509.me>", "As
 repository = "https://github.com/sincorchetes/sysdeck-client-toolkit"
 license = "MIT AND GPL-3.0-or-later"
 edition = "2021"
+rust-version = "1.90"
 categories = ["gui"]
 keywords = ["wayland", "client"]
 description = "Toolkit for the Wayland clients of sysdeck, based on the client-toolkit of Smithay."
