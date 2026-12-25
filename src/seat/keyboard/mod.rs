@@ -331,6 +331,8 @@ pub struct KeyboardData<T> {
     first_event: AtomicBool,
     /// If the user manually specified the RMLVO to use.
     user_specified_rmlvo: bool,
+    /// Lock order: when both are needed, `xkb` is taken first and `repeat_data` second, never the
+    /// other way round.
     xkb: Mutex<XkbState>,
     #[cfg(feature = "calloop")]
     repeat_data: Arc<Mutex<Option<RepeatData<T>>>>,
@@ -700,19 +702,22 @@ where
                             wl_keyboard::KeyState::Pressed => {
                                 #[cfg(feature = "calloop")]
                                 {
-                                    if let Some(repeat_data) =
-                                        udata.repeat_data.lock().unwrap().as_mut()
-                                    {
-                                        let loop_handle = &mut repeat_data.loop_handle;
+                                    // Asked before `repeat_data` is locked: the locks of a keyboard
+                                    // are only ever taken in the order `xkb`, then `repeat_data`.
+                                    let key_repeats = {
                                         let xkb = lock(&udata.xkb);
-                                        let key_repeats = xkb
-                                            .state
+                                        xkb.state
                                             .as_ref()
                                             .zip(xkb_keycode(event.raw_code))
                                             .map(|(guard, keycode)| {
                                                 guard.get_keymap().key_repeats(keycode)
                                             })
-                                            .unwrap_or_default();
+                                            .unwrap_or_default()
+                                    };
+                                    if let Some(repeat_data) =
+                                        udata.repeat_data.lock().unwrap().as_mut()
+                                    {
+                                        let loop_handle = &mut repeat_data.loop_handle;
                                         if key_repeats {
                                             // Cancel the previous timer / repeat.
                                             if let Some(token) = repeat_data.repeat_token.take() {

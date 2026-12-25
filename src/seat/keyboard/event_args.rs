@@ -27,7 +27,9 @@ pub(super) const MAX_REPEAT_RATE: u32 = 1000;
 ///
 /// The file is read with `pread` instead of being mapped: a mapping of a file that the compositor
 /// shrinks afterwards, or of a `size` that is longer than the file, kills the client with `SIGBUS`.
-/// The keymap is a NUL terminated string, so the text ends at the first NUL, if there is one.
+/// The keymap is a NUL terminated string, so the text ends at the first NUL, if there is one. Whatever
+/// comes after it (padding that a compositor leaves in the file) is not part of the keymap, and a
+/// textual keymap has no NUL inside.
 pub(super) fn read_keymap_text(fd: OwnedFd, size: u32) -> io::Result<String> {
     let size = size as usize;
     if size == 0 || size > MAX_KEYMAP_SIZE {
