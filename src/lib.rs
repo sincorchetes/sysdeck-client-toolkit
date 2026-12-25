@@ -29,6 +29,7 @@ pub mod data_device_manager;
 pub mod dmabuf;
 pub mod error;
 pub mod globals;
+pub mod image_copy_capture;
 pub mod output;
 pub mod primary_selection;
 pub mod registry;

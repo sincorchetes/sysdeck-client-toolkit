@@ -2,11 +2,13 @@
 // Copyright (C) 2026 Álvaro Castillo
 
 //! `ext_workspace_manager_v1`: what the compositor says of its workspaces and of the groups
-//! (one for each screen) that hold them. This side only listens: it does not activate, create
-//! or remove a workspace.
+//! (one for each screen) that hold them.
 //!
 //! The events are given to a [`WorkspaceHandler`] one by one, as they come; what to keep of
 //! them is the client's. The handler gets the objects themselves, so it can tell them apart.
+//! The requests are the client's too: it calls `activate` on a workspace it was given, and
+//! `commit` on [`WorkspaceManagerState::workspace_manager`] to make them count. This module
+//! sends none of them by itself, and `Drop` of the state only sends `stop`.
 
 use crate::globals::GlobalData;
 use crate::reexports::client::{
