@@ -65,3 +65,15 @@
   ```
 
 - `/tmp` is in memory: delete what our work leaves there (scratch clones and builds), and never what another program or session may be using.
+
+## Known work
+
+Read on 2026-12-25 (the `unsafe` and the panics of `src/`; the checks of the devenv shell were run, nothing was run against a real compositor):
+
+- **`RawPool::mmap` hands out a `&mut [u8]` over memory the compositor maps too** (`src/shm/raw.rs`, and `SlotPool` and `MultiPool` on top of it). Rust cannot express a memory that another process may write at any time, so this is unsound by the aliasing rules, and it is a limit of `wl_shm`, not something a comment can fix. A fix changes the API (volatile or atomic access, or copying into the pool). It is not done.
+- On Linux the pool file is sealed against shrinking, so the compositor cannot truncate it behind the mapping. The `shm_open` fallback has no seal, and the seal itself is added on a best effort basis.
+- `ShmPoolData::event` ends in `unreachable!`: `wl_shm_pool` has no events, and the backend rejects any message of an interface before it gets there. It is an invariant of the protocol, left as it is.
+- **Not audited yet:** `unsafe impl Send` and `Sync` of `KeyboardData` (`src/seat/keyboard/mod.rs`; it needs the thread that creates, mutates and drops the `xkbcommon` state), the `unsafe` block that follows it, and the protocols added since the import (`data_control`, `workspace`).
+- About 190 `unwrap`, `expect`, `panic!` and `unreachable!` remain outside tests, 76 of them on a lock. Those of `dmabuf` and `shm/raw.rs` are done; the rest are not classified. The rule is in "Code quality": one that the compositor or the hardware can reach is an error, not a panic.
+- 29 clippy lints (`cargo clippy --lib -- -D warnings`) were already there when the fork started and are not cleaned.
+- Smithay files over 300 lines, to split as a planned refactor and not as a side effect: `seat/keyboard/mod.rs` (860), `output.rs` (763), `shell/xdg/fallback_frame.rs` (738), `seat/pointer/mod.rs` (636), `shm/slot.rs` (559), `seat/mod.rs` (555), `registry.rs` (547), `compositor.rs` (528).
