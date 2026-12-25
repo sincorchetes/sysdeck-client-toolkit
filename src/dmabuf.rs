@@ -9,7 +9,7 @@ use std::{
     sync::{Mutex, MutexGuard, PoisonError},
 };
 use wayland_client::{
-    globals::GlobalList,
+    globals::{BindError, GlobalList},
     protocol::{wl_buffer, wl_surface},
     Connection, Dispatch, Proxy, QueueHandle, WEnum,
 };
@@ -20,6 +20,10 @@ use wayland_protocols::wp::linux_dmabuf::zv1::client::{
 };
 
 mod feedback_args;
+mod modifiers;
+
+use modifiers::keep_modifier;
+pub use modifiers::MOST_MODIFIERS;
 
 /// Locks `mutex`, taking its value back if a panic left it poisoned.
 ///
@@ -128,6 +132,17 @@ pub struct DmaBufferData;
 pub struct DmabufState {
     zwp_linux_dmabuf: GlobalProxy<zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1>,
     modifiers: Vec<DmabufFormat>,
+}
+
+/// A state with no global behind it: it has no version and makes no params. For a client that
+/// has to make its handler before it can bind, and sets the state once it has.
+impl Default for DmabufState {
+    fn default() -> Self {
+        Self {
+            zwp_linux_dmabuf: GlobalProxy::from(Err(BindError::NotPresent)),
+            modifiers: Vec::new(),
+        }
+    }
 }
 
 impl DmabufState {
@@ -309,11 +324,7 @@ where
             zwp_linux_dmabuf_v1::Event::Modifier { format, modifier_hi, modifier_lo } => {
                 if proxy.version() < 4 {
                     let modifier = (u64::from(modifier_hi) << 32) | u64::from(modifier_lo);
-                    state.dmabuf_state().modifiers.push(DmabufFormat {
-                        format,
-                        _padding: 0,
-                        modifier,
-                    });
+                    keep_modifier(&mut state.dmabuf_state().modifiers, format, modifier);
                 }
             }
             _ => log::debug!("ignoring an unknown event of zwp_linux_dmabuf_v1"),
