@@ -1,5 +1,8 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
 use std::{
-    convert::TryInto,
     env,
     fmt::Debug,
     marker::PhantomData,
@@ -28,8 +31,18 @@ use repeat::{RepeatData, RepeatedKey};
 
 use super::{Capability, SeatError, SeatHandler, SeatState};
 
+use event_args::{is_first_event, read_keymap_text, repeat_info, xkb_keycode};
+use xkb_state::{lock, XkbState};
+
+mod event_args;
 #[cfg(feature = "calloop")]
 pub mod repeat;
+mod xkb_state;
+
+/// The repetition that is used on a seat that is older than version 4, which cannot tell it. It is
+/// the default of the X server.
+const DEFAULT_REPEAT_RATE: NonZeroU32 = NonZeroU32::new(200).unwrap();
+const DEFAULT_REPEAT_DELAY: u32 = 200;
 
 /// Error when creating a keyboard.
 #[must_use]
@@ -316,11 +329,9 @@ pub struct RMLVO {
 pub struct KeyboardData<T> {
     seat: wl_seat::WlSeat,
     first_event: AtomicBool,
-    xkb_context: Mutex<xkb::Context>,
     /// If the user manually specified the RMLVO to use.
     user_specified_rmlvo: bool,
-    xkb_state: Mutex<Option<xkb::State>>,
-    xkb_compose: Mutex<Option<xkb::compose::State>>,
+    xkb: Mutex<XkbState>,
     #[cfg(feature = "calloop")]
     repeat_data: Arc<Mutex<Option<RepeatData<T>>>>,
     focus: Mutex<Option<wl_surface::WlSurface>>,
@@ -353,9 +364,18 @@ macro_rules! delegate_keyboard {
     };
 }
 
-// SAFETY: The state does not share state with any other rust types.
+// SAFETY, for `Send` and `Sync` together. `wayland-client` asks for both of the user data of a
+// proxy, but neither the objects of libxkbcommon nor the `LoopHandle` in `repeat_data` are.
+// - xkbcommon: its objects (context, keymap, state and compose) refer to each other with reference
+//   counts that are not atomic. They all live in `xkb`, behind a single `Mutex`, and are created,
+//   changed and dropped only with it locked (see `XkbState`), so two threads never touch those
+//   counts at once.
+// - Thread: this does NOT hold for `repeat_data`, whose `LoopHandle` is not `Send`. A
+//   `KeyboardData` has to be created, dispatched and dropped on the thread of the event loop it is
+//   registered in. This crate only uses it that way, but the type does not enforce it. It is
+//   listed under "Known work" in AGENTS.md.
 unsafe impl<T> Send for KeyboardData<T> {}
-// SAFETY: The state is guarded by a mutex since libxkbcommon has no internal synchronization.
+// SAFETY: see the `Send` impl above.
 unsafe impl<T> Sync for KeyboardData<T> {}
 
 impl<T> KeyboardData<T> {
@@ -364,10 +384,8 @@ impl<T> KeyboardData<T> {
         let udata = KeyboardData {
             seat,
             first_event: AtomicBool::new(false),
-            xkb_context: Mutex::new(xkb_context),
-            xkb_state: Mutex::new(None),
             user_specified_rmlvo: false,
-            xkb_compose: Mutex::new(None),
+            xkb: Mutex::new(XkbState::new(xkb_context, None)),
             #[cfg(feature = "calloop")]
             repeat_data: Arc::new(Mutex::new(None)),
             focus: Mutex::new(None),
@@ -395,19 +413,20 @@ impl<T> KeyboardData<T> {
             xkb::COMPILE_NO_FLAGS,
         );
 
-        if keymap.is_none() {
+        let Some(keymap) = keymap else {
             return Err(KeyboardError::InvalidKeymap);
-        }
+        };
 
-        let xkb_state = Some(xkb::State::new(&keymap.unwrap()));
+        let xkb_state = Some(xkb::State::new(&keymap));
+        let xkb = XkbState::new(xkb_context, xkb_state);
+        // The keymap is dropped here, before `xkb` is shared with any other thread.
+        drop(keymap);
 
         let udata = KeyboardData {
             seat,
             first_event: AtomicBool::new(false),
-            xkb_context: Mutex::new(xkb_context),
-            xkb_state: Mutex::new(xkb_state),
             user_specified_rmlvo: true,
-            xkb_compose: Mutex::new(None),
+            xkb: Mutex::new(xkb),
             #[cfg(feature = "calloop")]
             repeat_data: Arc::new(Mutex::new(None)),
             focus: Mutex::new(None),
@@ -420,7 +439,8 @@ impl<T> KeyboardData<T> {
     }
 
     fn init_compose(&self) {
-        let xkb_context = self.xkb_context.lock().unwrap();
+        let mut xkb = lock(&self.xkb);
+        let XkbState { context, compose, .. } = &mut *xkb;
 
         if let Some(locale) = env::var_os("LC_ALL")
             .and_then(|v| if v.is_empty() { None } else { Some(v) })
@@ -433,20 +453,22 @@ impl<T> KeyboardData<T> {
         {
             // TODO: Pending new release of xkbcommon to use new_from_locale with OsStr
             if let Ok(table) = xkb::compose::Table::new_from_locale(
-                &xkb_context,
+                context,
                 locale.as_ref(),
                 xkb::compose::COMPILE_NO_FLAGS,
             ) {
                 let compose_state =
                     xkb::compose::State::new(&table, xkb::compose::COMPILE_NO_FLAGS);
-                *self.xkb_compose.lock().unwrap() = Some(compose_state);
+                *compose = Some(compose_state);
             }
         }
     }
 
     fn update_modifiers(&self) -> Modifiers {
-        let guard = self.xkb_state.lock().unwrap();
-        let state = guard.as_ref().unwrap();
+        let xkb = lock(&self.xkb);
+        let Some(state) = xkb.state.as_ref() else {
+            return Modifiers::default();
+        };
 
         Modifiers {
             ctrl: state.mod_name_is_active(xkb::MOD_NAME_CTRL, xkb::STATE_MODS_EFFECTIVE),
@@ -495,14 +517,12 @@ where
         // The compositor has no way to tell clients if the seat is not version 4 or above.
         // In this case, send a synthetic repeat info event using the default repeat values used by the X
         // server.
-        if keyboard.version() < 4 && udata.first_event.load(Ordering::SeqCst) {
-            udata.first_event.store(true, Ordering::SeqCst);
-
+        if keyboard.version() < 4 && is_first_event(&udata.first_event) {
             data.update_repeat_info(
                 conn,
                 qh,
                 keyboard,
-                RepeatInfo::Repeat { rate: NonZeroU32::new(200).unwrap(), delay: 200 },
+                RepeatInfo::Repeat { rate: DEFAULT_REPEAT_RATE, delay: DEFAULT_REPEAT_DELAY },
             );
         }
 
@@ -520,46 +540,47 @@ where
                                 return;
                             }
 
-                            let context = udata.xkb_context.lock().unwrap();
-
-                            // 0.5.0-beta.0 does not mark this function as unsafe but upstream rightly makes
-                            // this function unsafe.
-                            //
-                            // Version 7 of wl_keyboard requires the file descriptor to be mapped using
-                            // MAP_PRIVATE. xkbcommon-rs does mmap the file descriptor properly.
-                            //
-                            // SAFETY:
-                            // - wayland-client guarantees we have received a valid file descriptor.
-                            #[allow(unused_unsafe)] // Upstream release will change this
-                            match unsafe {
-                                xkb::Keymap::new_from_fd(
-                                    &context,
-                                    fd,
-                                    size as usize,
-                                    xkb::KEYMAP_FORMAT_TEXT_V1,
-                                    xkb::COMPILE_NO_FLAGS,
-                                )
-                            } {
-                                Ok(Some(keymap)) => {
-                                    let state = xkb::State::new(&keymap);
-                                    {
-                                        let mut state_guard = udata.xkb_state.lock().unwrap();
-                                        *state_guard = Some(state);
-                                    }
-                                    data.update_keymap(conn, qh, keyboard, Keymap(&keymap));
-                                }
-
-                                Ok(None) => {
-                                    log::error!(target: "sctk", "invalid keymap");
-                                }
-
+                            // The file is read, not mapped: see `read_keymap_text`.
+                            let text = match read_keymap_text(fd, size) {
+                                Ok(text) => text,
                                 Err(err) => {
-                                    log::error!(target: "sctk", "{}", err);
+                                    log::error!(target: "sctk", "cannot read the keymap: {}", err);
+                                    return;
+                                }
+                            };
+
+                            let mut xkb = lock(&udata.xkb);
+                            let keymap = xkb::Keymap::new_from_string(
+                                &xkb.context,
+                                text,
+                                xkb::KEYMAP_FORMAT_TEXT_V1,
+                                xkb::COMPILE_NO_FLAGS,
+                            );
+
+                            match keymap {
+                                Some(keymap) => {
+                                    xkb.state = Some(xkb::State::new(&keymap));
+
+                                    // Drop guard before calling user code.
+                                    drop(xkb);
+
+                                    data.update_keymap(conn, qh, keyboard, Keymap(&keymap));
+
+                                    // The counts of xkbcommon are not atomic: the keymap goes away
+                                    // with the lock held, like everything else of xkbcommon.
+                                    let _xkb = lock(&udata.xkb);
+                                    drop(keymap);
+                                }
+
+                                None => {
+                                    log::error!(target: "sctk", "invalid keymap");
                                 }
                             }
                         }
 
-                        _ => unreachable!(),
+                        _ => {
+                            log::warn!(target: "sctk", "ignoring a keymap format that is not known");
+                        }
                     },
 
                     WEnum::Unknown(value) => {
@@ -569,26 +590,29 @@ where
             }
 
             wl_keyboard::Event::Enter { serial, surface, keys } => {
-                let state_guard = udata.xkb_state.lock().unwrap();
+                let xkb = lock(&udata.xkb);
 
-                if let Some(guard) = state_guard.as_ref() {
-                    // Keysyms are encoded as an array of u32
+                if let Some(guard) = xkb.state.as_ref() {
+                    // Keycodes are encoded as an array of u32. A key that xkbcommon cannot name is
+                    // dropped from both lists, so that they stay of the same length.
                     let raw = keys
-                        .chunks_exact(4)
-                        .flat_map(TryInto::<[u8; 4]>::try_into)
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .copied()
                         .map(u32::from_le_bytes)
+                        .filter(|&raw| xkb_keycode(raw).is_some())
                         .collect::<Vec<_>>();
 
                     let keysyms = raw
                         .iter()
                         .copied()
-                        // We must add 8 to the keycode for any functions we pass the raw keycode into per
-                        // wl_keyboard protocol.
-                        .map(|raw| guard.key_get_one_sym(KeyCode::new(raw + 8)))
+                        .filter_map(xkb_keycode)
+                        .map(|keycode| guard.key_get_one_sym(keycode))
                         .collect::<Vec<_>>();
 
                     // Drop guard before calling user code.
-                    drop(state_guard);
+                    drop(xkb);
 
                     data.enter(
                         conn,
@@ -621,16 +645,16 @@ where
 
             wl_keyboard::Event::Key { serial, time, key, state } => match state {
                 WEnum::Value(state) => {
-                    let state_guard = udata.xkb_state.lock().unwrap();
+                    let mut xkb = lock(&udata.xkb);
+                    let XkbState { state: xkb_state, compose, .. } = &mut *xkb;
 
-                    if let Some(guard) = state_guard.as_ref() {
-                        // We must add 8 to the keycode for any functions we pass the raw keycode into per
-                        // wl_keyboard protocol.
-                        let keycode = KeyCode::new(key + 8);
+                    if let Some(guard) = xkb_state.as_ref() {
+                        let Some(keycode) = xkb_keycode(key) else {
+                            log::warn!(target: "sctk", "ignoring the key {key}, which is out of range");
+                            return;
+                        };
                         let keysym = guard.key_get_one_sym(keycode);
                         let utf8 = if state == wl_keyboard::KeyState::Pressed {
-                            let mut compose = udata.xkb_compose.lock().unwrap();
-
                             match compose.as_mut() {
                                 Some(compose) => match compose.feed(keysym) {
                                     xkb::FeedResult::Ignored => None,
@@ -649,7 +673,7 @@ where
                         };
 
                         // Drop guard before calling user code.
-                        drop(state_guard);
+                        drop(xkb);
 
                         let event = KeyEvent { time, raw_code: key, keysym, utf8 };
 
@@ -680,13 +704,13 @@ where
                                         udata.repeat_data.lock().unwrap().as_mut()
                                     {
                                         let loop_handle = &mut repeat_data.loop_handle;
-                                        let state_guard = udata.xkb_state.lock().unwrap();
-                                        let key_repeats = state_guard
+                                        let xkb = lock(&udata.xkb);
+                                        let key_repeats = xkb
+                                            .state
                                             .as_ref()
-                                            .map(|guard| {
-                                                guard
-                                                    .get_keymap()
-                                                    .key_repeats(KeyCode::new(event.raw_code + 8))
+                                            .zip(xkb_keycode(event.raw_code))
+                                            .map(|(guard, keycode)| {
+                                                guard.get_keymap().key_repeats(keycode)
                                             })
                                             .unwrap_or_default();
                                         if key_repeats {
@@ -743,7 +767,9 @@ where
                                                     if key.is_none() {
                                                         return TimeoutAction::Drop;
                                                     }
-                                                    let key = key.as_mut().unwrap();
+                                                    let Some(key) = key.as_mut() else {
+                                                        return TimeoutAction::Drop;
+                                                    };
                                                     // If surface was closed while focused, no `Leave`
                                                     // event occurred.
                                                     if !key.surface.is_alive() {
@@ -767,7 +793,9 @@ where
                                 data.press_key(conn, qh, keyboard, serial, event);
                             }
 
-                            _ => unreachable!(),
+                            _ => {
+                                log::warn!(target: "sctk", "ignoring a key state that is not known");
+                            }
                         }
                     };
                 }
@@ -784,11 +812,11 @@ where
                 mods_locked,
                 group,
             } => {
-                let mut guard = udata.xkb_state.lock().unwrap();
+                let mut xkb = lock(&udata.xkb);
+                let XkbState { state, compose, .. } = &mut *xkb;
 
-                let state = match guard.as_mut() {
-                    Some(state) => state,
-                    None => return,
+                let Some(state) = state.as_mut() else {
+                    return;
                 };
 
                 // Apply the new xkb state with the new modifiers.
@@ -800,25 +828,23 @@ where
                     if let Some(mut event) = repeat_data.current_repeat.take() {
                         // Apply new modifiers to get new utf8.
                         event.key.utf8 = {
-                            let mut compose = udata.xkb_compose.lock().unwrap();
+                            let typed = || {
+                                xkb_keycode(event.key.raw_code)
+                                    .map(|keycode| state.key_get_utf8(keycode))
+                            };
 
                             match compose.as_mut() {
                                 Some(compose) => match compose.feed(event.key.keysym) {
                                     xkb::FeedResult::Ignored => None,
                                     xkb::FeedResult::Accepted => match compose.status() {
                                         xkb::Status::Composed => compose.utf8(),
-                                        xkb::Status::Nothing => Some(
-                                            state
-                                                .key_get_utf8(KeyCode::new(event.key.raw_code + 8)),
-                                        ),
+                                        xkb::Status::Nothing => typed(),
                                         _ => None,
                                     },
                                 },
 
                                 // No compose.
-                                None => {
-                                    Some(state.key_get_utf8(KeyCode::new(event.key.raw_code + 8)))
-                                }
+                                None => typed(),
                             }
                         };
 
@@ -828,7 +854,7 @@ where
                 }
 
                 // Drop guard before calling user code.
-                drop(guard);
+                drop(xkb);
 
                 // Always issue the modifiers update for the user.
                 let modifiers = udata.update_modifiers();
@@ -836,13 +862,9 @@ where
             }
 
             wl_keyboard::Event::RepeatInfo { rate, delay } => {
-                let info = if rate != 0 {
-                    RepeatInfo::Repeat {
-                        rate: NonZeroU32::new(rate as u32).unwrap(),
-                        delay: delay as u32,
-                    }
-                } else {
-                    RepeatInfo::Disable
+                let Some(info) = repeat_info(rate, delay) else {
+                    log::warn!(target: "sctk", "ignoring a repeat info with a negative rate or delay");
+                    return;
                 };
 
                 #[cfg(feature = "calloop")]
@@ -854,7 +876,7 @@ where
                 data.update_repeat_info(conn, qh, keyboard, info);
             }
 
-            _ => unreachable!(),
+            _ => log::debug!(target: "sctk", "ignoring an unknown event of wl_keyboard"),
         }
     }
 }
