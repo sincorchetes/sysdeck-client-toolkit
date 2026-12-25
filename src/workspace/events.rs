@@ -13,15 +13,8 @@ use crate::reexports::protocols::ext::workspace::v1::client::{
 use super::{WorkspaceHandler, WorkspaceManagerState, LONGEST_NAME};
 
 /// `name`, cut to [`LONGEST_NAME`] bytes at a character, never in the middle of one.
-pub(super) fn bounded(mut name: String) -> String {
-    if name.len() > LONGEST_NAME {
-        let mut end = LONGEST_NAME;
-        while !name.is_char_boundary(end) {
-            end -= 1;
-        }
-        name.truncate(end);
-    }
-    name
+pub(super) fn bounded(name: String) -> String {
+    crate::bounded::cut(name, LONGEST_NAME)
 }
 
 impl<D> Dispatch<ExtWorkspaceHandleV1, GlobalData, D> for WorkspaceManagerState

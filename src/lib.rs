@@ -23,11 +23,13 @@ pub mod reexports {
 }
 
 pub mod activation;
+mod bounded;
 pub mod compositor;
 pub mod data_control;
 pub mod data_device_manager;
 pub mod dmabuf;
 pub mod error;
+pub mod foreign_toplevel_list;
 pub mod globals;
 pub mod idle_notify;
 pub mod image_copy_capture;
