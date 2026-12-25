@@ -99,7 +99,7 @@ fn main() {
         simple_window.xdg_shell_state.create_window(surface, WindowDecorations::ServerDefault, &qh);
 
     window.set_title("A wayland window");
-    window.set_app_id("io.github.smithay.client-toolkit.RelativePointer");
+    window.set_app_id("io.github.sincorchetes.sysdeck-client-toolkit.RelativePointer");
     window.set_min_size(Some((256, 256)));
 
     window.commit();

@@ -62,7 +62,7 @@ fn main() {
     // window, app id for WM identification, the window title, etc.
     window.set_title("A wayland window");
     // GitHub does not let projects use the `org.github` domain but the `io.github` domain is fine.
-    window.set_app_id("io.github.smithay.client-toolkit.SimpleWindow<T>");
+    window.set_app_id("io.github.sincorchetes.sysdeck-client-toolkit.SimpleWindow<T>");
     window.set_min_size(Some((256, 256)));
 
     // In order for the window to be mapped, we need to perform an initial commit with no attached buffer.

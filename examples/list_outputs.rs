@@ -26,7 +26,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (globals, mut event_queue) = registry_queue_init(&conn).unwrap();
     let qh = event_queue.handle();
 
-    // Initialize the registry handling so other parts of Smithay's client toolkit may bind
+    // Initialize the registry handling so other parts of the sysdeck client toolkit may bind
     // globals.
     let registry_state = RegistryState::new(&globals);
 
