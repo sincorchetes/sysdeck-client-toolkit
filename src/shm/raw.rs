@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
 //! A raw shared memory pool handler.
 //!
 //! This is intended as a safe building block for higher level shared memory pool abstractions and is not
@@ -183,7 +187,7 @@ impl RawPool {
 
         let time = SystemTime::now();
         let mut mem_file_handle = format!(
-            "/smithay-client-toolkit-{}",
+            "/sysdeck-client-toolkit-{}",
             time.duration_since(UNIX_EPOCH).unwrap().subsec_nanos()
         );
 
@@ -206,7 +210,7 @@ impl RawPool {
                     let time = SystemTime::now();
 
                     mem_file_handle = format!(
-                        "/smithay-client-toolkit-{}",
+                        "/sysdeck-client-toolkit-{}",
                         time.duration_since(UNIX_EPOCH).unwrap().subsec_nanos()
                     );
 
@@ -227,7 +231,7 @@ impl RawPool {
         use rustix::fs::{MemfdFlags, SealFlags};
 
         loop {
-            let name = CStr::from_bytes_with_nul(b"smithay-client-toolkit\0").unwrap();
+            let name = CStr::from_bytes_with_nul(b"sysdeck-client-toolkit\0").unwrap();
             let flags = MemfdFlags::ALLOW_SEALING | MemfdFlags::CLOEXEC;
 
             match rustix::fs::memfd_create(name, flags) {

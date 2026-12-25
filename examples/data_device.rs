@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
 use std::{
     convert::TryInto,
     fs::{self, File},
@@ -6,11 +10,11 @@ use std::{
     time::Duration,
 };
 
-use smithay_client_toolkit::reexports::calloop::{
+use sysdeck_client_toolkit::reexports::calloop::{
     EventLoop, LoopHandle, PostAction, RegistrationToken,
 };
-use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
-use smithay_client_toolkit::{
+use sysdeck_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
+use sysdeck_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
     data_device_manager::{
         data_device::{DataDevice, DataDeviceHandler},

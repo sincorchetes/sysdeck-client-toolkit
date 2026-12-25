@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
 //! Utilities for binding globals with [`wl_registry`] in delegates.
 //!
 //! This module is based around the [`RegistryHandler`] trait and [`RegistryState`].
@@ -11,14 +15,14 @@
 //! ## Sample implementation of [`RegistryHandler`]
 //!
 //! ```
-//! use smithay_client_toolkit::reexports::client::{
+//! use sysdeck_client_toolkit::reexports::client::{
 //!     Connection, Dispatch, QueueHandle,
 //!     delegate_dispatch,
 //!     globals::GlobalList,
 //!     protocol::wl_output,
 //! };
 //!
-//! use smithay_client_toolkit::registry::{
+//! use sysdeck_client_toolkit::registry::{
 //!     GlobalProxy, ProvidesRegistryState, RegistryHandler, RegistryState,
 //! };
 //!
@@ -277,7 +281,7 @@ impl RegistryState {
 /// ## Usage
 ///
 /// ```
-/// use smithay_client_toolkit::{
+/// use sysdeck_client_toolkit::{
 ///     delegate_registry, delegate_shm, registry_handlers,
 ///     shm::{ShmHandler, Shm},
 /// };

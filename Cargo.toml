@@ -1,14 +1,13 @@
 [package]
-name = "smithay-client-toolkit"
-version = "0.19.2"
-authors = ["Elinor Berger <elinor@safaradeg.net>", "i509VCB <mail@i509.me>", "Ashley Wulber <ashley@system76.com>"]
-documentation = "https://smithay.github.io/client-toolkit"
-repository = "https://github.com/smithay/client-toolkit"
-license = "MIT"
+name = "sysdeck-client-toolkit"
+version = "0.1.0"
+authors = ["Elinor Berger <elinor@safaradeg.net>", "i509VCB <mail@i509.me>", "Ashley Wulber <ashley@system76.com>", "Álvaro Castillo"]
+repository = "https://github.com/sincorchetes/sysdeck-client-toolkit"
+license = "MIT AND GPL-3.0-or-later"
 edition = "2021"
 categories = ["gui"]
 keywords = ["wayland", "client"]
-description = "Toolkit for making client wayland applications."
+description = "Toolkit for the Wayland clients of sysdeck, based on the client-toolkit of Smithay."
 readme = "README.md"
 
 [package.metadata.docs.rs]

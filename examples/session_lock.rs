@@ -1,4 +1,8 @@
-use smithay_client_toolkit::{
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
+use sysdeck_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
     output::{OutputHandler, OutputState},
     reexports::{
@@ -241,9 +245,9 @@ impl ShmHandler for AppData {
     }
 }
 
-smithay_client_toolkit::delegate_compositor!(AppData);
-smithay_client_toolkit::delegate_output!(AppData);
-smithay_client_toolkit::delegate_session_lock!(AppData);
-smithay_client_toolkit::delegate_shm!(AppData);
-smithay_client_toolkit::delegate_registry!(AppData);
+sysdeck_client_toolkit::delegate_compositor!(AppData);
+sysdeck_client_toolkit::delegate_output!(AppData);
+sysdeck_client_toolkit::delegate_session_lock!(AppData);
+sysdeck_client_toolkit::delegate_shm!(AppData);
+sysdeck_client_toolkit::delegate_registry!(AppData);
 wayland_client::delegate_noop!(AppData: ignore wl_buffer::WlBuffer);

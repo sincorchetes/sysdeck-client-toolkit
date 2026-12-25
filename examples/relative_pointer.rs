@@ -1,6 +1,10 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
 //! An example demonstrating relative pointer and (if supported) pointer constraints
 
-use smithay_client_toolkit::{
+use sysdeck_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
     delegate_compositor, delegate_output, delegate_pointer, delegate_pointer_constraints,
     delegate_registry, delegate_relative_pointer, delegate_seat, delegate_shm, delegate_xdg_shell,

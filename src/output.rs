@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
 use std::{
     any::Any,
     fmt::{self, Display, Formatter},
@@ -65,10 +69,10 @@ type ScaleWatcherFn =
 /// ## Example
 ///
 /// ```
-/// use smithay_client_toolkit::output::{OutputHandler,OutputState};
-/// use smithay_client_toolkit::registry::{ProvidesRegistryState,RegistryHandler};
-/// # use smithay_client_toolkit::registry::RegistryState;
-/// use smithay_client_toolkit::{registry_handlers,delegate_output, delegate_registry};
+/// use sysdeck_client_toolkit::output::{OutputHandler,OutputState};
+/// use sysdeck_client_toolkit::registry::{ProvidesRegistryState,RegistryHandler};
+/// # use sysdeck_client_toolkit::registry::RegistryState;
+/// use sysdeck_client_toolkit::{registry_handlers,delegate_output, delegate_registry};
 /// use wayland_client::{Connection,QueueHandle,protocol::wl_output};
 ///
 /// struct ExampleState {
