@@ -2,3 +2,7 @@
 /target
 **/*.rs.bk
 Cargo.lock
+.devenv*
+devenv.local.nix
+devenv.local.yaml
+.pre-commit-config.yaml
