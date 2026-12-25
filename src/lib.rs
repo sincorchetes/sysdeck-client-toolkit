@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: MIT AND GPL-3.0-or-later
+// Copyright (c) 2018 Victor Berger and the Smithay contributors (MIT)
+// Copyright (C) 2026 Álvaro Castillo, for the changes made since the fork (GPL-3.0-or-later)
+
 #![cfg_attr(docsrs, feature(doc_auto_cfg))]
 #![warn(
 //    missing_docs, // Commented out for now so the project isn't all yellow.
@@ -20,6 +24,7 @@ pub mod reexports {
 
 pub mod activation;
 pub mod compositor;
+pub mod data_control;
 pub mod data_device_manager;
 pub mod dmabuf;
 pub mod error;
